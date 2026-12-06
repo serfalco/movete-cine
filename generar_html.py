@@ -307,8 +307,14 @@ def titulo_y_descripcion_sala(sala: str, direccion: str, pelis: list[dict], rang
     # De más a menos completo. Si la película con más funciones tiene un
     # nombre largo ("Sensatez y sentimientos") se prueba con las siguientes
     # antes de caer en el título genérico, que no nombra ninguna.
+    # Dic/2026: las salas de cine tenían ~2.000 impresiones en 28 días con
+    # CTR 0,2-0,6 % y las consultas son "cinema city cartelera y horarios":
+    # se prueba primero con "y horarios" y una película, antes que con dos.
     candidatos = []
     top = cortos[:3]
+    for c in top:
+        y_mas = " y más" if len(cortos) > 1 else ""
+        candidatos.append(f"{base} y horarios · {c}{y_mas}")
     for i in range(len(top)):
         for j in range(i + 1, len(top)):
             y_mas = " y más" if len(cortos) > 2 else ""
@@ -321,9 +327,14 @@ def titulo_y_descripcion_sala(sala: str, direccion: str, pelis: list[dict], rang
 
     n = len(nombres)
     if n:
-        muestra = ", ".join(nombres[:3]) + (" y más" if n > 3 else "")
         cuantas = "1 película" if n == 1 else f"{n} películas"
-        desc = f"Horarios de {sala} en La Plata, semana del {rango}: {cuantas} — {muestra}."
+        # Google muestra ~155 caracteres: se nombran menos películas antes
+        # que dejar la descripción cortada a la mitad.
+        for k in (3, 2, 1):
+            muestra = ", ".join(nombres[:k]) + (" y más" if n > k else "")
+            desc = f"Horarios de {sala} en La Plata, semana del {rango}: {cuantas} — {muestra}."
+            if len(desc) <= 130:
+                break
         idiomas = {("subt" if str(v.get("idioma", "")).lower().startswith("subt") else "cast")
                    for p in pelis for v in p.get("versiones", []) if v.get("idioma")}
         if idiomas == {"cast", "subt"}:
