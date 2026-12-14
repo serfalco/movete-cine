@@ -214,10 +214,121 @@ def creditos_html(info: dict | None) -> str:
     return "".join(partes)
 
 
+SINOPSIS_MAX = 220
+
+
 def sinopsis_html(info: dict | None) -> str:
-    if info and info.get("sinopsis"):
-        return f'<p>{esc(info["sinopsis"])}</p>'
-    return ""
+    """En la cartelera, la sinopsis corta: la completa queda en la ficha."""
+    if not (info and info.get("sinopsis")):
+        return ""
+    texto = str(info["sinopsis"]).strip()
+    if len(texto) > SINOPSIS_MAX and info.get("tmdb_id"):
+        texto = texto[:SINOPSIS_MAX].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+    return f'<p>{esc(texto)}</p>'
+
+
+def _minutos(hora: str) -> int:
+    """'20:50' -> 1250. Lo de la madrugada (antes de las 6) cuenta como
+    después de medianoche del mismo día de cartelera."""
+    try:
+        h, m = (int(x) for x in str(hora).split(":")[:2])
+    except ValueError:
+        return -1
+    total = h * 60 + m
+    return total + 24 * 60 if h < 6 else total
+
+
+def filas_por_horario(cines: list[dict]) -> list[dict]:
+    """Una fila por película, versión y sala, ordenadas por primera función."""
+    filas = []
+    for cine in cines:
+        sala = nombre_sala(cine.get("cine", ""))
+        for peli in cine.get("peliculas", []):
+            horas = sorted({h for h in peli.get("horarios", []) if _minutos(h) >= 0}, key=_minutos)
+            if not horas:
+                continue
+            filas.append({"titulo": peli.get("titulo", ""), "sala": sala,
+                          "sala_slug": slugify(sala), "idioma": peli.get("idioma", ""),
+                          "formato": peli.get("formato", ""), "horas": horas,
+                          "info": peli.get("tmdb")})
+    filas.sort(key=lambda f: (_minutos(f["horas"][0]), f["titulo"].lower()))
+    return filas
+
+
+_SCRIPT_HORARIO = """
+<script>
+(function () {
+  var raiz = document.getElementById("por-horario");
+  if (!raiz) return;
+  var lista = raiz.querySelector(".horario-lista");
+  var filas = Array.prototype.slice.call(lista.querySelectorAll("li[data-horas]"));
+  var select = raiz.querySelector("select");
+  var mas = raiz.querySelector("[data-ver-mas]");
+  var vacio = raiz.querySelector("[data-horario-vacio]");
+  var LIMITE = 12, abierto = false;
+  function min(h) { var p = h.split(":"); var t = +p[0] * 60 + +p[1]; return +p[0] < 6 ? t + 1440 : t; }
+  function ahora() {
+    var t = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit" });
+    return min(t);
+  }
+  function aplicar() {
+    var desde = select.value === "ahora" ? ahora() : min(select.value);
+    var visibles = [];
+    filas.forEach(function (li) {
+      var horas = li.getAttribute("data-horas").split(",");
+      var prox = horas.filter(function (h) { return min(h) >= desde; });
+      li.style.display = "none";
+      if (!prox.length) return;
+      li.querySelector(".horario-hora").textContent = prox[0];
+      var resto = li.querySelector(".horario-despues");
+      resto.textContent = prox.length > 1 ? "Después: " + prox.slice(1).join(", ") : "";
+      visibles.push([min(prox[0]), li]);
+    });
+    visibles.sort(function (a, b) { return a[0] - b[0]; });
+    visibles.forEach(function (v, i) { lista.appendChild(v[1]); v[1].style.display = (abierto || i < LIMITE) ? "" : "none"; });
+    mas.style.display = (!abierto && visibles.length > LIMITE) ? "" : "none";
+    vacio.style.display = visibles.length ? "none" : "";
+  }
+  select.addEventListener("change", aplicar);
+  mas.addEventListener("click", function () { abierto = true; aplicar(); });
+  aplicar();
+})();
+</script>"""
+
+
+def bloque_por_horario(cines: list[dict]) -> str:
+    """"Qué puedo ver hoy desde las…": película, sala, idioma, formato y la
+    próxima función. Sin JavaScript muestra todos los horarios; con
+    JavaScript arranca desde la hora actual."""
+    filas = filas_por_horario(cines)
+    if not filas:
+        return ""
+    items = []
+    for f in filas:
+        info = f["info"]
+        titulo = esc(f["titulo"])
+        if info and info.get("tmdb_id") and info.get("titulo"):
+            slug = generar_ficha.slug_pelicula(info.get("titulo", ""), info.get("anio", ""))
+            titulo = f'<a href="/cine/pelis/{esc(slug)}/">{titulo}</a>'
+        items.append(f"""
+        <li data-horas="{esc(','.join(f['horas']))}" style="display:flex;gap:.8rem;align-items:baseline;padding:.55rem 0;border-bottom:1px solid rgba(127,127,127,.25)">
+          <strong class="horario-hora" style="min-width:3.2em;font-variant-numeric:tabular-nums">{esc(f['horas'][0])}</strong>
+          <span style="flex:1">{titulo}
+            <span class="event-meta" style="display:block;margin:.15rem 0 0"><a href="#sala-{esc(f['sala_slug'])}">{esc(f['sala'])}</a></span>
+            <span class="pill-row" style="margin:.25rem 0 0">{meta_badges(f['idioma'], f['formato'])}</span>
+            <span class="horario-despues event-meta" style="display:block;font-size:.88em">{esc('Horarios: ' + ', '.join(f['horas']))}</span>
+          </span>
+        </li>""")
+    opciones = "".join(f'<option value="{h}:00">Desde las {h}</option>' for h in (14, 16, 18, 20, 22))
+    return f"""<section id="por-horario" class="section">
+      <h2>¿Qué puedo ver hoy?</h2>
+      <p><label>Funciones <select aria-label="Desde qué hora">
+        <option value="ahora">desde ahora</option>{opciones}</select></label></p>
+      <ol class="horario-lista" style="list-style:none;padding:0;margin:0">{''.join(items)}
+      </ol>
+      <p class="empty" data-horario-vacio style="display:none">No quedan funciones desde esa hora. Probá más temprano.</p>
+      <p><button type="button" class="button small" data-ver-mas style="display:none">Ver todas</button></p>
+    </section>{_SCRIPT_HORARIO}"""
 
 
 def trailer_html(info: dict | None) -> str:
@@ -546,6 +657,7 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
       {alt}
     </section>"""
     jump = """<nav class="section-jump-nav" aria-label="Navegación de cine">
+    <a href="#por-horario">Por horario</a>
     <a href="#cine-tradicional">Tradicional</a>
     <a href="#cine-alternativo">Independiente</a>
   </nav>"""
@@ -646,6 +758,8 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
       <p>Stand up en La Plata. Shows a la gorra, todos los jueves y viernes.</p>
       <a class="button small" href="https://tresempanadas.com.ar/reservas/?utm_source=movete&amp;utm_medium=cine&amp;utm_campaign=sponsor">Reservar lugar</a>
     </section>
+
+    {bloque_por_horario(cines_tradicional)}
 
     <section id="cine-tradicional" class="section">
       <h2>{esc(titulo_trad)}</h2>
