@@ -7,6 +7,7 @@ import re
 import sys
 import time
 import unicodedata
+from datetime import date
 from typing import Any
 
 import requests
@@ -83,17 +84,59 @@ def _detalle(movie_id: int) -> dict[str, Any] | None:
     )
 
 
-def _elegir_resultado(resultados: list[dict[str, Any]], clave: str) -> dict[str, Any] | None:
-    if not resultados:
-        return None
+# Cuánto hacia atrás se acepta una película cuyo título no coincide exacto.
+# La cartelera es de estrenos: si TMDb devuelve "El psicópata: el triángulo de
+# la muerte" (2008) para "La Psicópata", o "Godzilla Minus One" (2023) para
+# "Godzilla Minus Zero", es otra película. Un título parecido no alcanza.
+ANIOS_DE_GRACIA = 1
 
-    for item in resultados:
-        titulo = limpiar_titulo(item.get("title") or item.get("name") or "")
-        original = limpiar_titulo(item.get("original_title") or "")
-        if titulo == clave or original == clave:
-            return item
 
-    return resultados[0]
+def _anio(item: dict[str, Any]) -> int:
+    fecha = str(item.get("release_date") or item.get("anio") or "")
+    return int(fecha[:4]) if fecha[:4].isdigit() else 0
+
+
+def _titulo_exacto(item: dict[str, Any], claves: set[str]) -> bool:
+    titulo = limpiar_titulo(item.get("title") or item.get("titulo") or item.get("name") or "")
+    original = limpiar_titulo(item.get("original_title") or item.get("titulo_original") or "")
+    return bool(claves & ({titulo, original} - {""}))
+
+
+def _reciente(item: dict[str, Any], hoy: date | None = None) -> bool:
+    anio = (hoy or date.today()).year
+    return _anio(item) >= anio - ANIOS_DE_GRACIA
+
+
+def _claves(titulo: str, alias: dict[str, str] | None) -> set[str]:
+    alias = alias or {}
+    clave = limpiar_titulo(titulo)
+    claves = {clave}
+    for k, v in alias.items():
+        if k == titulo or limpiar_titulo(k) == clave:
+            claves.add(limpiar_titulo(v))
+    return claves - {""}
+
+
+def coincide(titulo: str, item: dict[str, Any] | None, alias: dict[str, str] | None = None,
+             hoy: date | None = None) -> bool:
+    """¿Ese resultado de TMDb (o esa entrada del caché) es la película de la
+    cartelera? Sí si el título coincide exacto (en castellano, original o por
+    alias.json), o si es un estreno reciente: los títulos de distribución
+    argentinos muchas veces no son los de TMDb."""
+    if not item:
+        return False
+    return _titulo_exacto(item, _claves(titulo, alias)) or _reciente(item, hoy)
+
+
+def _elegir_resultado(resultados: list[dict[str, Any]], claves: set[str],
+                      hoy: date | None = None) -> dict[str, Any] | None:
+    exactos = [r for r in resultados if _titulo_exacto(r, claves)]
+    if exactos:
+        # Mismo título exacto: gana la más nueva (remake vs. original).
+        return max(exactos, key=_anio)
+    # Sin coincidencia exacta, el primer estreno reciente. Nunca el primero a
+    # secas: así se colaban películas viejas con nombre parecido.
+    return next((r for r in resultados if _reciente(r, hoy)), None)
 
 
 def _director(detalle: dict[str, Any]) -> str:
@@ -163,7 +206,7 @@ def buscar_pelicula(titulo: str, alias: dict[str, str] | None = None) -> dict[st
     if not data:
         return None
 
-    resultado = _elegir_resultado(data.get("results", []), clave)
+    resultado = _elegir_resultado(data.get("results", []), _claves(titulo, alias))
     if not resultado or not resultado.get("id"):
         return None
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import os
 import sys
 from datetime import datetime, timedelta
@@ -79,12 +80,27 @@ def enriquecer_con_tmdb(tradicional: list[dict], cache_path: Path):
 
     if not tmdb.disponible():
         print("[main] Sin TMDB_API_KEY: se usa placeholder en todos los pósters.", file=sys.stderr)
-        return tradicional, []
+        return tradicional, [], set()
 
     cache = _cargar_json(cache_path, {})
     alias = _cargar_json(ALIAS_PATH, {})
     no_encontrados = []
+    descartados: set = set()
     nuevos = 0
+
+    # Las asociaciones guardadas antes del control (título parecido,
+    # película de otro año) se revisan una vez: las que no pasan se borran
+    # del caché y se vuelven a buscar; las que pasan quedan marcadas.
+    for clave, info in list(cache.items()):
+        if not info or info.get("verificado"):
+            continue
+        if tmdb.coincide(clave, info, alias):
+            info["verificado"] = True
+            continue
+        print(f"[main] TMDb: descarto {info.get('titulo')!r} ({info.get('anio')}) "
+              f"para {clave!r}", file=sys.stderr)
+        descartados.add(info.get("tmdb_id"))
+        del cache[clave]
     encontrados = 0
 
     for cine in tradicional:
@@ -103,6 +119,9 @@ def enriquecer_con_tmdb(tradicional: list[dict], cache_path: Path):
                 continue
 
             info = tmdb.buscar_pelicula(titulo, alias=alias)
+            if info:
+                info["verificado"] = True
+                descartados.discard(info.get("tmdb_id"))
             cache[clave] = info
             peli["tmdb"] = info
             nuevos += 1
@@ -126,7 +145,9 @@ def enriquecer_con_tmdb(tradicional: list[dict], cache_path: Path):
         file=sys.stderr,
     )
 
-    return tradicional, no_encontrados
+    # Un mismo tmdb_id puede seguir bien asociado a otro título.
+    vigentes = {i.get("tmdb_id") for i in cache.values() if i}
+    return tradicional, no_encontrados, descartados - vigentes - {None}
 
 
 def _escribir_si_cambia(destino: Path, contenido: str) -> bool:
@@ -167,7 +188,8 @@ def _escribir_sitemap_pelis(out: Path, metas: list[dict], jueves: datetime) -> N
     _escribir_si_cambia(out / "sitemap-pelis.xml", xml)
 
 
-def generar_fichas(tradicional: list[dict], out: Path, jueves: datetime, cache_path: Path) -> None:
+def generar_fichas(tradicional: list[dict], out: Path, jueves: datetime, cache_path: Path,
+                   descartados: set | None = None) -> None:
     """Genera una ficha por película (más la home /cine/pelis/ y su sitemap).
 
     Usa un caché por tmdb_id: la data rica de TMDb se pide una sola vez por peli.
@@ -203,8 +225,21 @@ def generar_fichas(tradicional: list[dict], out: Path, jueves: datetime, cache_p
             vistos[clave] = rich
             cache[clave] = {"tmdb": rich, "ultima_semana": semana}
 
-    # 2) Renderizar cada ficha conocida (esta semana + archivo).
     pelis_dir = out / "pelis"
+
+    # Fichas de asociaciones equivocadas (película vieja con nombre parecido):
+    # salen del archivo, del índice y del sitemap, y se borra su página.
+    for tid in descartados or ():
+        clave = str(tid)
+        if clave in vistos or clave not in cache:
+            continue
+        rich = (cache.pop(clave) or {}).get("tmdb") or {}
+        slug = generar_ficha.slug_pelicula(rich.get("titulo", ""), rich.get("anio", ""))
+        if slug:
+            shutil.rmtree(pelis_dir / slug, ignore_errors=True)
+            print(f"[fichas] Borrada ficha equivocada: {slug}", file=sys.stderr)
+
+    # 2) Renderizar cada ficha conocida (esta semana + archivo).
     metas: list[dict] = []
     escritas = 0
     for clave, item in cache.items():
@@ -310,7 +345,7 @@ def main() -> None:
         sys.exit(1)
 
     cache_path = out / "peliculas.json"
-    tradicional, no_encontrados = enriquecer_con_tmdb(tradicional, cache_path)
+    tradicional, no_encontrados, descartados = enriquecer_con_tmdb(tradicional, cache_path)
 
     # Dos renders del mismo contenido con canonical distinto: la portada es la
     # cartelera vigente, la edicion fechada es una URL permanente que se indexa
@@ -336,7 +371,7 @@ def main() -> None:
 
     # Fichas por película (defensivo: nunca debe tumbar la cartelera).
     try:
-        generar_fichas(tradicional, out, jueves, out / "fichas.json")
+        generar_fichas(tradicional, out, jueves, out / "fichas.json", descartados)
     except Exception as e:
         print(f"[main] Generación de fichas falló (la cartelera igual quedó): {e}", file=sys.stderr)
 
