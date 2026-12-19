@@ -527,6 +527,9 @@ def render_ficha(ficha: dict, presencia: list[dict], jueves: datetime, anio_actu
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#ece3c6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1611" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/assets/css/movete.css">
   <link rel="stylesheet" href="/assets/css/ficha.css">
 </head>
@@ -656,6 +659,9 @@ def render_indice(fichas_meta: list[dict], jueves: datetime, anio_actual: int) -
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#ece3c6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1611" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/assets/css/movete.css">
   <link rel="stylesheet" href="/assets/css/ficha.css">
 </head>
