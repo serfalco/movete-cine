@@ -725,6 +725,9 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#ece3c6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1611" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="/assets/css/movete.css">
 </head>
 
