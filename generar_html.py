@@ -784,6 +784,7 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
       </ul>
     </section>
 
+{generar_ficha.INVITACION}
     <p class="site-notice">La info puede cambiar. Confirmá horarios y disponibilidad con cada sala o espacio; reservá o sacá entradas según corresponda.</p>
     <p class="source-credit">Información de películas y afiches: The Movie Database (TMDb). Este producto usa la API de TMDb pero no está avalado ni certificado por TMDb.</p>
   </main>
