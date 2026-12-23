@@ -21,6 +21,22 @@ from datetime import datetime, timedelta
 from urllib.parse import quote_plus
 
 SITIO = "https://movete.info"
+# Invitación al newsletter: una línea chica, sin cartel (pedido de Tres,
+# 23/12/2026). Los estilos (.nl-linea) están en movete.css de movete-info. El
+# mismo bloque va en la portada, En Vivo, cine y mapa: cambiarlo en todos.
+INVITACION = """    <aside class="nl-linea" aria-label="Newsletter">
+      <form action="https://buttondown.com/api/emails/embed-subscribe/MoVeTe" method="post" target="_blank">
+        <label for="nl-email">¿Te contamos por mail qué hay para hacer cada semana?</label>
+        <span class="nl-campo">
+          <input id="nl-email" type="email" name="email" required placeholder="tu@mail.com" autocomplete="email">
+          <button type="submit">Sumarme</button>
+        </span>
+        <input type="hidden" name="embed" value="1">
+      </form>
+      <p>Te llega uno para confirmar y después uno solo por semana, los jueves. También podés <a href="https://www.google.com/preferences/favorites?q=movete.info" target="_blank" rel="noopener" data-favoritos>agregarnos a tus favoritos de Google</a>.</p>
+    </aside>
+"""
+
 PROMO_URL = "https://tresempanadas.com.ar/reservas/?utm_source=movete&utm_medium=cine-ficha&utm_campaign=sponsor"
 
 MESES = [
@@ -562,6 +578,7 @@ def render_ficha(ficha: dict, presencia: list[dict], jueves: datetime, anio_actu
     <section class="pf-sec">
       <a class="pf-backlink" href="/cine/">← Volver a la cartelera de cine en La Plata</a>
     </section>
+{INVITACION}
     <p class="pf-credit">Información de la película, imágenes y datos: The Movie Database (TMDb). Este producto usa la API de TMDb pero no está avalado ni certificado por TMDb. Horarios y funciones: confirmá con cada sala.</p>
   </main>
 
@@ -688,7 +705,7 @@ def render_indice(fichas_meta: list[dict], jueves: datetime, anio_actual: int) -
     <section class="pf-sec">
       <a class="pf-backlink" href="/cine/">← Volver a la cartelera de cine en La Plata</a>
     </section>
-  </main>
+{INVITACION}  </main>
 
   <footer class="site-footer">
     <p class="footer-line">
