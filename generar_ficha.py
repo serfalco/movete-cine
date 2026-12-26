@@ -656,7 +656,7 @@ def render_indice(fichas_meta: list[dict], jueves: datetime, anio_actual: int) -
             "itemListElement": [
                 {"@type": "ListItem", "position": i, "name": m["titulo"],
                  "url": f"{SITIO}/cine/pelis/{m['slug']}/"}
-                for i, m in enumerate((m for m in metas if m.get("en_cartelera")), 1)],
+                for i, m in enumerate(activas, 1)],
         },
     }
 
