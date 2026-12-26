@@ -111,15 +111,18 @@ def postal_address(direccion: str | None) -> dict:
     }
     calle = str(direccion or "").strip()
     if calle:
-        calle = re.sub(r",?\s*Buenos Aires\s*$", "", calle).strip(" ,")
-        calle = re.sub(r",?\s*La Plata\s*$", "", calle).strip(" ,")
+        # Las dos, en cualquier orden y repetidas ("La Plata, Buenos Aires").
+        calle = re.sub(r"(?:(?:^|,)\s*(?:La Plata|Buenos Aires))+\s*$", "", calle).strip(" ,")
     if calle:
         addr["streetAddress"] = calle
     return addr
 
 
 def datos_espacio(nombre: str) -> dict:
-    original = str(nombre or "").strip() or "La Plata"
+    original = str(nombre or "").strip()
+    # La fuente a veces trae el texto de su botón ("+ Info") en lugar de la sala.
+    if not original or re.fullmatch(r"\+?\s*info\.?", original, re.I):
+        original = "La Plata"
     espacio = catalogo_espacios().get(clave_espacio(original))
     if not espacio:
         return {"nombre": original, "direccion": "", "maps": ""}
@@ -571,10 +574,16 @@ def bloque_alternativo(funciones: list[dict]) -> str:
     return "\n".join(bloques)
 
 
+def _script_ld(data) -> str:
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+
+
 def render_schema_cine(cines_tradicional: list[dict], funciones_alternativo: list[dict]) -> str:
-    """JSON-LD (Schema.org) para la cartelera de cine: películas y funciones."""
-    items = []
-    pos = 1
+    """JSON-LD (Schema.org) para la cartelera de cine: la lista de películas
+    (con link a cada ficha) y, aparte, las funciones de cineclubes. Van
+    separadas porque Google pide listas de un solo tipo."""
+    peliculas = []
+    funciones = []
     vistas: set[str] = set()
     for cine in cines_tradicional:
         for peli in agrupar_versiones(cine.get("peliculas", [])):
@@ -589,8 +598,10 @@ def render_schema_cine(cines_tradicional: list[dict], funciones_alternativo: lis
                 movie["image"] = img
             if info.get("director"):
                 movie["director"] = {"@type": "Person", "name": info["director"]}
-            items.append({"@type": "ListItem", "position": pos, "item": movie})
-            pos += 1
+            if info.get("tmdb_id"):
+                slug = generar_ficha.slug_pelicula(info.get("titulo", ""), info.get("anio", ""))
+                movie["url"] = f"https://movete.info/cine/pelis/{slug}/"
+            peliculas.append({"@type": "ListItem", "position": len(peliculas) + 1, "item": movie})
     for f in funciones_alternativo:
         fecha = str(f.get("fecha", "")).strip()
         hora = str(f.get("hora", "")).strip()
@@ -612,20 +623,31 @@ def render_schema_cine(cines_tradicional: list[dict], funciones_alternativo: lis
             "eventStatus": "https://schema.org/EventScheduled",
             "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
             "description": f"Función de cine: {titulo} en {espacio['nombre']}, La Plata.",
-            "organizer": {"@type": "Organization", "name": espacio["nombre"],
-                          "url": "https://movete.info/cine/"},
+            "organizer": {"@type": "Organization", "name": espacio["nombre"]},
             "url": "https://movete.info/cine/",
         }
         if fecha:
             # Con la zona horaria de La Plata: sin offset Google la adivina.
             ev["startDate"] = fecha + (f"T{hora}:00-03:00" if re.match(r"^\d{2}:\d{2}$", hora) else "")
             ev["endDate"] = fecha
-        items.append({"@type": "ListItem", "position": pos, "item": ev})
-        pos += 1
-    if not items:
-        return ""
-    data = {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items[:60]}
-    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False) + "</script>"
+        if espacio["nombre"] == "La Plata":
+            # No sabemos en qué sala es: no se nombra un organizador.
+            del ev["organizer"]
+        funciones.append({"@context": "https://schema.org", **ev})
+    salida = ""
+    if peliculas:
+        salida += _script_ld({"@context": "https://schema.org", "@type": "ItemList",
+                              "itemListElement": peliculas[:60]})
+    if funciones:
+        salida += _script_ld(funciones[:60])
+    return salida
+
+
+def telefono_internacional(telefono: str) -> str:
+    """'423-5456' -> '+54 221 423-5456'. El Día publica el número local de
+    siete cifras; con otro formato se deja como viene."""
+    t = str(telefono or "").strip()
+    return f"+54 221 {t}" if re.fullmatch(r"\d{3}[- ]?\d{4}", t) else t
 
 
 def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
@@ -672,11 +694,11 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
         telefono = partes[1].strip(" .") if len(partes) > 1 else ""
         page_title, page_desc = titulo_y_descripcion_sala(
             sala, calle + (f" (tel. {telefono})" if telefono else ""), pelis_sala, rango)
-        teatro = {"@context": "https://schema.org", "@type": "MovieTheater", "name": sala,
-                  "url": page_url, "address": postal_address(calle)}
+        teatro = {"@context": "https://schema.org", "@type": "MovieTheater", "@id": f"{page_url}#lugar",
+                  "name": sala, "url": page_url, "address": postal_address(calle)}
         if telefono:
-            teatro["telephone"] = telefono
-        schema_ld += '<script type="application/ld+json">' + json.dumps(teatro, ensure_ascii=False) + "</script>"
+            teatro["telephone"] = telefono_internacional(telefono)
+        schema_ld += _script_ld(teatro)
         h1 = f"{sala}: cartelera y horarios"
         nombres = [p["titulo"] for p in pelis_sala]
         if nombres:
@@ -705,6 +727,19 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
         jump = ""
         salas_nav = ""
         titulo_trad = f"Películas en {sala}"
+
+    elif page_url != "https://movete.info/cine/":
+        # Edición fechada: nombra su semana, para no repetir el título ni la
+        # descripción de la cartelera vigente.
+        page_title = f"Cartelera de cine en La Plata del {rango} · MoVeTe"
+        page_desc = f"Películas en La Plata, semana del {rango}: salas, horarios, cineclubes y funciones especiales."
+        h1 = f"Cartelera de cine en La Plata del {rango}"
+    if page_url == "https://movete.info/cine/":
+        migas = []
+    else:
+        migas = [(sala or f"Semana del {rango}", page_url)]
+    schema_ld += generar_ficha.schema_migas(
+        [("MoVeTe", "https://movete.info/"), ("Cine", "https://movete.info/cine/")] + migas)
 
     return f"""<!doctype html>
 <html lang="es-AR">

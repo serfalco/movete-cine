@@ -455,19 +455,9 @@ def render_schema_ficha(ficha: dict, url: str) -> str:
     actores = [{"@type": "Person", "name": a["nombre"]} for a in ficha.get("elenco", [])[:6] if a.get("nombre")]
     if actores:
         movie["actor"] = actores
-    try:
-        score = float(ficha.get("score") or 0)
-        votos = int(ficha.get("votos") or 0)
-        if score > 0 and votos > 0:
-            movie["aggregateRating"] = {
-                "@type": "AggregateRating",
-                "ratingValue": round(score, 1),
-                "bestRating": 10,
-                "ratingCount": votos,
-            }
-    except (TypeError, ValueError):
-        pass
-    return '<script type="application/ld+json">' + json.dumps(movie, ensure_ascii=False) + "</script>"
+    # Sin aggregateRating: el puntaje que se ve en la ficha es de TMDb y Google
+    # no permite marcar como propias las notas juntadas en otros sitios.
+    return '<script type="application/ld+json">' + json.dumps(movie, ensure_ascii=False).replace("</", "<\\/") + "</script>"
 
 
 def titulo_y_descripcion_ficha(t: str) -> tuple[str, str]:
@@ -492,12 +482,15 @@ def titulo_y_descripcion_ficha(t: str) -> tuple[str, str]:
 
 def schema_migas_ficha(titulo: str, url: str) -> str:
     """BreadcrumbList: "MoVeTe › Cine › Películas › X" en el resultado de Google."""
-    pasos = [("MoVeTe", f"{SITIO}/"), ("Cine", f"{SITIO}/cine/"),
-             ("Películas", f"{SITIO}/cine/pelis/"), (titulo, url)]
+    return schema_migas([("MoVeTe", f"{SITIO}/"), ("Cine", f"{SITIO}/cine/"),
+                         ("Películas", f"{SITIO}/cine/pelis/"), (titulo, url)])
+
+
+def schema_migas(pasos: list[tuple[str, str]]) -> str:
     data = {"@context": "https://schema.org", "@type": "BreadcrumbList",
             "itemListElement": [{"@type": "ListItem", "position": i, "name": n, "item": u}
                                 for i, (n, u) in enumerate(pasos, 1)]}
-    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False) + "</script>"
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
 
 
 def render_ficha(ficha: dict, presencia: list[dict], jueves: datetime, anio_actual: int) -> str:
@@ -655,7 +648,19 @@ def render_indice(fichas_meta: list[dict], jueves: datetime, anio_actual: int) -
         "@type": "CollectionPage",
         "name": "Fichas de películas en cartelera en La Plata",
         "url": url,
+        "inLanguage": "es-AR",
+        "isPartOf": {"@id": f"{SITIO}/#sitio"},
+        "publisher": {"@id": f"{SITIO}/#organizacion"},
+        "mainEntity": {
+            "@type": "ItemList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": i, "name": m["titulo"],
+                 "url": f"{SITIO}/cine/pelis/{m['slug']}/"}
+                for i, m in enumerate((m for m in metas if m.get("en_cartelera")), 1)],
+        },
     }
+
+    schema_ld = json.dumps(schema, ensure_ascii=False).replace("</", "<\\/")
 
     return f"""<!doctype html>
 <html lang="es-AR">
@@ -672,7 +677,7 @@ def render_indice(fichas_meta: list[dict], jueves: datetime, anio_actual: int) -
   <meta property="og:url" content="{esc(url)}">
   <meta property="og:image" content="{SITIO}/assets/images/cartelera-cine.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{json.dumps(schema, ensure_ascii=False)}</script>
+  <script type="application/ld+json">{schema_ld}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
