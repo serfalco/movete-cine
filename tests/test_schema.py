@@ -45,6 +45,13 @@ class SchemaTests(unittest.TestCase):
         movie = ld(gf.render_schema_ficha({"titulo": "X", "score": 7.4, "votos": 400}, "u"))[0]
         self.assertNotIn("aggregateRating", movie)
 
+    def test_indice_de_fichas_lista_las_que_estan_en_cartel(self):
+        meta = {"titulo": "X", "slug": "x-2026", "anio": "2026", "poster": "", "generos": []}
+        html = gf.render_indice([{**meta, "en_cartelera": True},
+                                 {**meta, "slug": "vieja-2020", "en_cartelera": False}], JUEVES, 2026)
+        items = ld(html)[0]["mainEntity"]["itemListElement"]
+        self.assertEqual([i["url"] for i in items], ["https://movete.info/cine/pelis/x-2026/"])
+
     def test_sala_telefono_y_migas(self):
         bloques = ld(gh.generar(CINES, [], JUEVES, page_url="https://movete.info/cine/sala/cinema-city/",
                                 sala="Cinema City"))
