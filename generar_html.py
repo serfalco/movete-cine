@@ -685,6 +685,7 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
   </nav>"""
     titulo_trad = "Cine tradicional"
     bloque_llegar = ""
+    aviso_vigente = ""
     if sala:
         direccion = (cines_tradicional[0].get("direccion") if cines_tradicional else "") or ""
         pelis_sala = [p for c in cines_tradicional for p in agrupar_versiones(c.get("peliculas", []))]
@@ -734,6 +735,10 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
         page_title = f"Cartelera de cine en La Plata del {rango} · MoVeTe"
         page_desc = f"Películas en La Plata, semana del {rango}: salas, horarios, cineclubes y funciones especiales."
         h1 = f"Cartelera de cine en La Plata del {rango}"
+        # Queda publicada para siempre: quien caiga en una vieja pasa a la de hoy.
+        aviso_vigente = (
+            '\n    <div class="edicion-vigente-bar">'
+            '<a href="/cine/">Ver la cartelera de esta semana →</a></div>')
     if page_url == "https://movete.info/cine/":
         migas = []
     else:
@@ -780,7 +785,7 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
 
   {jump}
 
-  <main>
+  <main>{aviso_vigente}
     <section class="hero compact">
       <p class="eyebrow">{esc(eyebrow)}</p>
       <h1>{esc(h1)}</h1>

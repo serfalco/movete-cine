@@ -69,6 +69,13 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("del 24 al 30 de diciembre", fechada)
         self.assertNotEqual(vigente, fechada)
 
+    def test_solo_la_edicion_fechada_enlaza_a_la_vigente(self):
+        aviso = '<div class="edicion-vigente-bar"><a href="/cine/">'
+        base = "https://movete.info/cine/"
+        self.assertIn(aviso, gh.generar(CINES, [], JUEVES, page_url=base + "2026-12-24/"))
+        self.assertNotIn(aviso, gh.generar(CINES, [], JUEVES, page_url=base))
+        self.assertNotIn(aviso, gh.generar(CINES, [], JUEVES, page_url=base + "sala/cinema-city/", sala="Cinema City"))
+
 
 if __name__ == "__main__":
     unittest.main()
