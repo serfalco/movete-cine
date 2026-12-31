@@ -746,6 +746,12 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
     schema_ld += generar_ficha.schema_migas(
         [("MoVeTe", "https://movete.info/"), ("Cine", "https://movete.info/cine/")] + migas)
 
+    # La invitación al newsletter va después de "¿Qué puedo ver hoy?": al pie
+    # casi no la veía nadie (Tres, 31/12/2026). Sin ese bloque, queda al pie.
+    por_horario = bloque_por_horario(cines_tradicional)
+    invitacion_arriba = generar_ficha.INVITACION if por_horario else ""
+    invitacion_pie = "" if por_horario else generar_ficha.INVITACION + "\n"
+
     return f"""<!doctype html>
 <html lang="es-AR">
 <head>
@@ -780,6 +786,7 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
       <a href="/cine/pelis/">Pelis</a>
       <a href="/en-vivo/">En vivo</a>
       <a href="/mapa/">Mapa</a>
+      <a href="#newsletter">Newsletter</a>
     </nav>
   </header>
 
@@ -802,8 +809,8 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
       <a class="button small" href="https://tresempanadas.com.ar/reservas/?utm_source=movete&amp;utm_medium=cine&amp;utm_campaign=sponsor">Reservar lugar</a>
     </section>
 
-    {bloque_por_horario(cines_tradicional)}
-
+    {por_horario}
+{invitacion_arriba}
     <section id="cine-tradicional" class="section">
       <h2>{esc(titulo_trad)}</h2>
       {salas_nav}
@@ -824,8 +831,7 @@ def generar(cines_tradicional: list[dict], funciones_alternativo: list[dict],
       </ul>
     </section>
 
-{generar_ficha.INVITACION}
-    <p class="site-notice">La info puede cambiar. Confirmá horarios y disponibilidad con cada sala o espacio; reservá o sacá entradas según corresponda.</p>
+{invitacion_pie}    <p class="site-notice">La info puede cambiar. Confirmá horarios y disponibilidad con cada sala o espacio; reservá o sacá entradas según corresponda.</p>
     <p class="source-credit">Información de películas y afiches: The Movie Database (TMDb). Este producto usa la API de TMDb pero no está avalado ni certificado por TMDb.</p>
   </main>
 
