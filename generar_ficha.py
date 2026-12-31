@@ -24,7 +24,7 @@ SITIO = "https://movete.info"
 # Invitación al newsletter: una línea chica, sin cartel (pedido de Tres,
 # 23/12/2026). Los estilos (.nl-linea) están en movete.css de movete-info. El
 # mismo bloque va en la portada, En Vivo, cine y mapa: cambiarlo en todos.
-INVITACION = """    <aside class="nl-linea" aria-label="Newsletter">
+INVITACION = """    <aside id="newsletter" class="nl-linea" aria-label="Newsletter">
       <form action="https://buttondown.com/api/emails/embed-subscribe/MoVeTe" method="post" target="_blank">
         <label for="nl-email">¿Te contamos por mail qué hay para hacer cada semana?</label>
         <span class="nl-campo">
@@ -552,6 +552,7 @@ def render_ficha(ficha: dict, presencia: list[dict], jueves: datetime, anio_actu
       <a href="/cine/pelis/" aria-current="page">Pelis</a>
       <a href="/en-vivo/">En vivo</a>
       <a href="/mapa/">Mapa</a>
+      <a href="#newsletter">Newsletter</a>
     </nav>
   </header>
 
@@ -697,6 +698,7 @@ def render_indice(fichas_meta: list[dict], jueves: datetime, anio_actual: int) -
       <a href="/cine/pelis/" aria-current="page">Pelis</a>
       <a href="/en-vivo/">En vivo</a>
       <a href="/mapa/">Mapa</a>
+      <a href="#newsletter">Newsletter</a>
     </nav>
   </header>
 
